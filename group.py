@@ -12,68 +12,51 @@ from telegram import Poll, Update
 from telegram.ext import (
     ApplicationBuilder,
     PollAnswerHandler,
-    PollHandler, 
+    PollHandler,
     ContextTypes,
 )
 
 # ================= CONFIG =================
-API_TOKEN = "8439603350:AAFuZ-JBLzWHdNMT0dYauMfxJ-dx5L4aI5I"
+API_TOKEN = os.getenv("API_TOKEN", "8439603350:AAFuZ-JBLzWHdNMT0dYauMfxJ-dx5L4aI5I")
 
 GROUP_ID = -1003432422089
-CHANNEL_ID = -1003432422089
+CHANNEL_ID = -1003432422089  # currently unused, but kept
 ADMIN_USER_ID = 1403013685
 
 POST_HOUR = 17
-POST_MINUTE = 30
+POST_MINUTE = 40
 TIMEZONE = "Asia/Kolkata"
 
-QUIZ_DURATION_HOURS = 1
+QUIZ_DURATION_HOURS = 2
 QUIZ_DURATION_MINUTES = 0
 # ===========================================
 
 # ---------------- QUESTIONS (WITH EXPLANATIONS) ----------------
 QUESTIONS = [
     {
-        "question": "Which animal is known as the King of the Jungle?",
-        "options": ["Lion", "Tiger", "Elephant", "Leopard"],
+        "question": "Which planet is known as the Red Planet?",
+        "options": ["Mars", "Jupiter", "Venus", "Saturn"],
         "answer": 0,
-        "explanation": "Lion is popularly known as the King of the Jungle."
+        "explanation": "Mars looks red due to iron oxide (rust) on its surface."
     },
-
     {
-        "question": "How many days are there in a week?",
-        "options": ["5", "6", "7", "8"],
-        "answer": 2,
-        "explanation": "There are 7 days in a week."
-    },
-
-    {
-        "question": "Which fruit is known as the 'Queen of Fruits'?",
-        "options": ["Apple", "Mango", "Guava", "Litchi"],
-        "answer": 3,
-        "explanation": "Litchi is often called the Queen of Fruits."
-    },
-
-    {
-        "question": "What is the color of the clear daytime sky?",
-        "options": ["Red", "Yellow", "Blue", "Green"],
-        "answer": 2,
-        "explanation": "The sky appears blue due to scattering of sunlight."
-    },
-
-    {
-        "question": "Which is the smallest month of the year?",
-        "options": ["January", "February", "March", "April"],
+        "question": "Who wrote the Indian National Anthem?",
+        "options": ["Bankim Chandra Chatterjee", "Rabindranath Tagore", "Sarojini Naidu", "Mahatma Gandhi"],
         "answer": 1,
-        "explanation": "February has the least number of days."
-    }
-
+        "explanation": "Rabindranath Tagore originally wrote 'Jana Gana Mana'."
+    },
+    {
+        "question": "What is the chemical formula of water?",
+        "options": ["H2O", "CO2", "O2", "H2"],
+        "answer": 0,
+        "explanation": "Water is composed of 2 hydrogen atoms and 1 oxygen atom."
+    },
 ]
 # ----------------------------------------------------------------
 
-POLL_MAP = {}
-POLL_MESSAGES = {}
-PARTICIPANTS = {}
+POLL_MAP = {}        # poll_id -> question index
+POLL_MESSAGES = {}   # poll_id -> message_id
+PARTICIPANTS = {}    # user_id (str) -> data
 TZ = ZoneInfo(TIMEZONE)
 
 
@@ -85,6 +68,7 @@ async def close_all_polls(app):
     for poll_id, msg_id in POLL_MESSAGES.items():
         try:
             await app.bot.stop_poll(chat_id=GROUP_ID, message_id=msg_id)
+            print(f"Poll closed: {poll_id}")
         except Exception as e:
             print("Error closing poll:", e)
 
@@ -144,12 +128,12 @@ async def send_leaderboard(app):
 # ------------------------------------------------------
 async def hourly_countdown(app, total_seconds):
     hours_left = total_seconds // 3600
-
+    
     for i in range(hours_left, 0, -1):
         await asyncio.sleep(3600)
         await app.bot.send_message(
             chat_id=GROUP_ID,
-            text=f"⏳ *{i-1} hours left!*Hurry Up ",
+            text=f"⏳ *{i-1} hours left!*",
             parse_mode="Markdown"
         )
 
@@ -157,7 +141,7 @@ async def hourly_countdown(app, total_seconds):
 async def send_10_min_left(app):
     await app.bot.send_message(
         chat_id=GROUP_ID,
-        text="⏳ *Only 10 minutes left!* Last chance to complete!",
+        text="⏳ *Only 10 minutes left!* Finish quickly!",
         parse_mode="Markdown"
     )
 
@@ -182,8 +166,10 @@ async def run_after_delay(app, delay_seconds, callback):
 async def announce_channel(app):
     try:
         now = datetime.now(TZ)
-        end_time = now + timedelta(hours=QUIZ_DURATION_HOURS,
-                                  minutes=QUIZ_DURATION_MINUTES)
+        end_time = now + timedelta(
+            hours=QUIZ_DURATION_HOURS,
+            minutes=QUIZ_DURATION_MINUTES
+        )
 
         msg = (
             "📢 *Today's Quiz is LIVE!*\n\n"
@@ -192,7 +178,11 @@ async def announce_channel(app):
             f"🕒 Valid for {QUIZ_DURATION_HOURS} hours {QUIZ_DURATION_MINUTES} minutes."
         )
 
-        await app.bot.send_message(chat_id=GROUP_ID, text=msg, parse_mode="Markdown")
+        await app.bot.send_message(
+            chat_id=GROUP_ID,
+            text=msg,
+            parse_mode="Markdown"
+        )
 
     except Exception as e:
         print("Announcement error:", e)
@@ -214,7 +204,7 @@ async def post_quiz_polls(app):
 
     for q_index, q in enumerate(QUESTIONS):
         try:
-            full_question = f"[{q_index+1}/{len(QUESTIONS)}] {q['question']}"
+            full_question = f"[{q_index + 1}/{len(QUESTIONS)}] {q['question']}"
 
             msg = await app.bot.send_poll(
                 chat_id=GROUP_ID,
@@ -223,13 +213,13 @@ async def post_quiz_polls(app):
                 type=Poll.QUIZ,
                 correct_option_id=q["answer"],
                 is_anonymous=False,
-                explanation=q.get("explanation")  # explanation bulb
+                explanation=q.get("explanation")
             )
 
             POLL_MAP[msg.poll.id] = q_index
             POLL_MESSAGES[msg.poll.id] = msg.message_id
 
-            print(f"Posted poll id={msg.poll.id} for Q{q_index+1}")
+            print(f"Posted poll id={msg.poll.id} for Q{q_index + 1}")
 
             await asyncio.sleep(0.5)
         except Exception as e:
@@ -256,9 +246,11 @@ async def finish_quiz_and_export(app):
     from openpyxl import Workbook
     import io
 
+    print("Finishing quiz...")
+
     headers = ["User ID", "Username", "First Name", "Correct", "Wrong"]
     for i in range(len(QUESTIONS)):
-        headers.append(f"Q{i+1}_Ans")
+        headers.append(f"Q{i + 1}_Ans")
 
     wb = Workbook()
     ws = wb.active
@@ -270,7 +262,13 @@ async def finish_quiz_and_export(app):
         correct = p.get("correct", 0)
         wrong = p.get("wrong", 0)
 
-        row = [uid_str, p.get("username",""), p.get("first_name",""), correct, wrong]
+        row = [
+            uid_str,
+            p.get("username", ""),
+            p.get("first_name", ""),
+            correct,
+            wrong
+        ]
 
         for qi in range(len(QUESTIONS)):
             ans = p["answers"].get(qi) if "answers" in p else None
@@ -300,8 +298,8 @@ async def finish_quiz_and_export(app):
             filename=filename,
             caption="Quiz results (detailed)."
         )
-    except:
-        pass
+    except Exception as e:
+        print("Error sending Excel to admin:", e)
 
     await close_all_polls(app)
     await send_leaderboard(app)
@@ -327,7 +325,7 @@ async def poll_answer_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             member = await context.bot.get_chat_member(GROUP_ID, user.id)
             if member.status not in ("member", "administrator", "creator"):
                 return
-        except:
+        except Exception:
             return
 
         uid = str(user.id)
@@ -362,10 +360,8 @@ async def poll_answer_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             p["wrong"] += 1
 
         now = datetime.now(TZ)
-
         if p["first_time"] is None:
             p["first_time"] = now
-
         p["last_time"] = now
 
     except Exception as exc:
@@ -394,26 +390,23 @@ async def schedule_job_runner(app):
     )
 
     scheduler.start()
+    print(f"Scheduler started: {POST_HOUR:02d}:{POST_MINUTE:02d} {TIMEZONE}")
 
 
 # -------------------------------------------
 # MAIN
 # -------------------------------------------
 async def main():
-    app = ApplicationBuilder().token(API_TOKEN).build()
+    # IMPORTANT: disable Updater to avoid bug on Python 3.13
+    app = ApplicationBuilder().token(API_TOKEN).updater(None).build()
 
     app.add_handler(PollAnswerHandler(poll_answer_handler))
     app.add_handler(PollHandler(poll_update_handler))
-
-    await app.initialize()
-    await app.start()
-
+    
     await schedule_job_runner(app)
 
-    print("Bot started...")
-
-    await app.updater.start_polling()
-    await asyncio.Event().wait()
+    print("Bot started, running polling...")
+    await app.run_polling(close_loop=False)
 
 
 if __name__ == "__main__":
